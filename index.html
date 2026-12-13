@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Familia Dijo</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<!-- ===== PANTALLA PRINCIPAL (HOST) ===== -->
+<div id="host" class="hide">
+ <div class="wrap" id="setup">
+  <div class="card"><h1 style="margin:0 0 6px">🎤 Familia Dijo</h1>
+   <div class="row"><span id="status">Sin conectar</span></div>
+    <div class="row vol">🎵 <input type="range" class="volctl" min="0" max="1" step="0.05"><button class="volmute">🔊</button></div>
+</div>
+  <div class="card">
+   <b>1. Sala</b><input id="roomId" placeholder="ID de sala" style="margin-top:6px">
+   <p style="margin:10px 0 4px"><b>2. firebaseConfig</b> (pega el objeto JSON; déjalo vacío para <u>modo local</u>: celulares = otras pestañas del mismo navegador)</p>
+   <textarea id="cfg" placeholder='{"apiKey":"...","authDomain":"...","projectId":"...","appId":"..."}'></textarea>
+  </div>
+  <div class="card">
+   <b>3. Partida (JSON)</b>
+   <textarea id="json" style="height:220px"></textarea>
+  </div>
+  <div class="row"><button class="g" id="connect">Conectar y abrir tablero</button></div>
+ </div>
+
+ <div class="wrap hide" id="game" style="max-width:1100px">
+  <div class="top">
+   <div class="team blue" id="tb"><h2>🔵 AZUL</h2><div class="sc" id="sb">0</div><div class="st" id="xb"></div></div>
+   <div class="mid"><div>Ronda <span id="rn">-</span>/<span id="rm">-</span></div><div class="pot" id="pot">0</div><div id="mode"></div></div>
+   <div class="team red" id="tr"><h2>🔴 ROJO</h2><div class="sc" id="sr">0</div><div class="st" id="xr"></div></div>
+  </div>
+  <div id="q">Presiona “Iniciar”</div>
+  <div id="clock">--</div>
+  <div class="board" id="board"></div>
+  <div id="msg"></div>
+  <div class="card">
+   <div class="row">
+    <button class="g" id="next">▶ Iniciar</button>
+    <button id="showall">👁 Revelar todas</button>
+    <button id="duel-b" class="b hide">⚡ Azul responde</button>
+    <button id="duel-r" class="r hide">⚡ Rojo responde</button>
+    <button id="award-b" class="b hide">Puntos → Azul</button>
+    <button id="award-r" class="r hide">Puntos → Rojo</button>
+    <button id="award-n" class="hide">Cerrar sin puntos</button>
+   </div>
+   <div class="row" style="margin-top:8px">
+    <button class="b" id="sb+">+ Strike Azul</button><button class="b" id="sb-">− Strike Azul</button>
+    <button class="r" id="sr+">+ Strike Rojo</button><button class="r" id="sr-">− Strike Rojo</button>
+    <button id="voice">🔊 Voz: ON</button><button id="reset">⟲ Reiniciar</button>
+   </div>
+   <div class="row" style="margin-top:8px">
+    <button id="cpb">📋 Copiar URL Azul</button><button id="opb">↗ Abrir</button>
+    <button id="cpr">📋 Copiar URL Rojo</button><button id="opr">↗ Abrir</button>
+    <span id="status2"></span>
+   </div>
+   <div style="display:grid;gap:6px;margin-top:8px">
+    <label>🔵 Azul <input id="urlb" readonly onclick="this.select()"></label>
+    <label>🔴 Rojo <input id="urlr" readonly onclick="this.select()"></label>
+   </div>
+   <div class="row vol">🎵 <input type="range" class="volctl" min="0" max="1" step="0.05"><button class="volmute">🔊</button></div>
+   <small>Tip: toca una casilla para destaparla/ocultarla manualmente. Los botones ⚡ aparecen durante el duelo por si un celular falla.</small>
+  </div>
+ </div>
+</div>
+
+<!-- ===== CELULAR ===== -->
+<div id="phone" class="ph hide">
+ <h1 id="pt"></h1>
+ <div id="pq" style="font-size:18px;opacity:.9"></div>
+ <div class="state" id="ps">Conectando…</div>
+ <div id="pc" style="font-size:64px;font-weight:900">--</div>
+ <button class="buzz" id="buzz" disabled>🔔 ¡YO RESPONDO!</button>
+ <button class="mic" id="mic">🎙 Hablar</button>
+ <div class="row" style="flex-wrap:nowrap"><input id="txt" placeholder="…o escribe tu respuesta"><button class="g" id="send">Enviar</button></div>
+ <div id="pm" style="min-height:26px;color:var(--gold)"></div>
+ <span id="status" class="hide"></span>
+</div>
+
+<div id="snd" class="hide"><div>
+ <h2>🔊 Activar sonido y voz</h2>
+ <p>El navegador necesita que toques el botón para permitir que el tablero hable.</p>
+ <button class="g" id="sndbtn">Activar sonido</button>
+</div></div>
+
+<div id="micperm" class="hide"><div>
+ <h2>🎙 Activar micrófono</h2>
+ <p>Para responder hablando, tu celular necesita permiso de micrófono. Toca el botón y elige “Permitir”.</p>
+ <button class="g" id="micbtn">Activar micrófono</button>
+ <p id="micmsg" style="color:#fbbf24"></p>
+ <button id="micskip" class="hide">Continuar sin micrófono</button>
+</div></div>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>

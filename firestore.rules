@@ -1,0 +1,19 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /rooms/{room} {
+      allow read: if request.auth != null;
+      // Solo el host (quien creó la sala) escribe el estado
+      allow create: if request.auth != null && request.resource.data.hostUid == request.auth.uid;
+      allow update: if request.auth != null && resource.data.hostUid == request.auth.uid
+                    && request.resource.data.hostUid == request.auth.uid;
+      // Los celulares solo pueden crear intentos con su propio uid
+      match /attempts/{id} {
+        allow read: if request.auth != null;
+        allow create: if request.auth != null && request.resource.data.uid == request.auth.uid
+                      && request.resource.data.team in ['blue','red']
+                      && request.resource.data.text is string && request.resource.data.text.size() < 80;
+      }
+    }
+  }
+}
