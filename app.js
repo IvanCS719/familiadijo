@@ -45,11 +45,33 @@ const sfx={
   time:()=>{tone(300,.2,"square");tone(220,.4,"square",.2)},
   buzz:()=>{tone(1000,.15,"square");tone(1300,.25,"square",.15)},
   win:()=>{[523,659,784,1047].forEach((f,i)=>tone(f,.3,"triangle",i*.18))}};
+
+/* ================= MÚSICA (solo tablero) ================= */
+const MUSIC={lobby:"audio/lobby.mp3",start:"audio/inicio.mp3",play:"audio/juego.mp3",round:"audio/ronda.mp3",win:"audio/ganador.mp3"};
+let vol=+(localStorage.getItem("fam:vol")??.5), lastVol=vol||.5, bg=null, bgName="", speaking=0, jing=0;
+const applyVol=()=>{if(bg)bg.volume=vol*((speaking||jing)?.3:1)}; // baja la música mientras habla el conductor
+const mk=(src,loop)=>{const a=new Audio(src);a.loop=loop;a.volume=vol;return a};
+function music(name){ // música de fondo en loop; music("") la detiene
+  if(bgName===name)return;bgName=name;
+  if(bg){bg.pause();bg=null}
+  if(!name)return;
+  bg=mk(MUSIC[name],true);applyVol();bg.play().catch(()=>{});
+}
+function jingle(name){ // sonido de una sola vez; devuelve promesa que termina cuando acaba
+  return new Promise(res=>{
+    const a=mk(MUSIC[name],false);let d=false;jing++;applyVol();
+    const end=()=>{if(d)return;d=true;jing--;applyVol();res()};
+    a.onended=end;a.onerror=end;a.play().catch(end);setTimeout(end,10000);
+  });
+}
+function setVol(v){vol=v;localStorage.setItem("fam:vol",v);applyVol()}
+function syncVol(){document.querySelectorAll(".volctl").forEach(r=>r.value=vol);document.querySelectorAll(".volmute").forEach(b=>b.textContent=vol?"🔊":"🔇")}
+
 function speak(t){return new Promise(res=>{
   if(!voiceOn||!window.speechSynthesis)return res();
   speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang="es-MX";
   const v=speechSynthesis.getVoices().find(v=>v.lang.startsWith("es"));if(v)u.voice=v;
-  let done=false;const fin=()=>{if(!done){done=true;res()}};u.onend=fin;u.onerror=fin;setTimeout(fin,20000);speechSynthesis.speak(u)})}
+  speaking++;applyVol();let done=false;const fin=()=>{if(!done){done=true;speaking--;applyVol();res()}};u.onend=fin;u.onerror=fin;setTimeout(fin,20000);speechSynthesis.speak(u)})}
 async function nextTurn(pre,force){
   if(pre)await speak(pre);
   if(REREAD_EACH_TURN||force){commit({phase:"reading"});await speak(S.question)}
@@ -86,7 +108,7 @@ async function duelFail(why){
   await speak("Equipo "+NAME[nx]+", es tu oportunidad. "+S.question);
   startTurn();
 }
-function startTurn(){fired=false;commit({phase:"turn",turnStartedAt:Date.now(),dur:G.turnDurationSec||12})}
+function startTurn(){music("play");fired=false;commit({phase:"turn",turnStartedAt:Date.now(),dur:G.turnDurationSec||12})}
 function match(text){
   const n=norm(text);if(!n)return -1;const R=G.rounds[S.round];
   for(let i=0;i<R.answers.length;i++){
@@ -120,22 +142,35 @@ function strike(why){
   if(s[S.active]>=3){
     commit({strikes:s,mode:"steal",active:other(S.active),phase:"reading",msg:"¡3 strikes! Robo para "+NAME[other(S.active)]});
     sfx.steal();speak("Tres strikes. Turno de robo para el equipo "+NAME[S.active]+".").then(async()=>{await speak("La pregunta es: "+S.question);startTurn()});
-  }else{commit({strikes:s,msg:"❌ "+why,phase:"between"});nextTurn("Strike. Siguiente jugador.")}
+  }else{
+    commit({strikes:s,msg:"❌ "+why,phase:"between"});
+    nextTurn(s[S.active]===2
+      ? `Segundo strike. El equipo ${NAME[other(S.active)]} debe ir buscando una respuesta para robar los puntos. Siguiente jugador.`
+      : "Strike. Siguiente jugador.");
+  }
 }
 async function endRound(w){
   const m=G.rounds[S.round].multiplier||1,gain=pot()*m,sc={...S.scores};
   if(w)sc[w]+=gain;
-  sfx.win();
-  commit({scores:sc,showAll:true,phase:"roundEnd",msg:w?`🏆 ${NAME[w]} gana ${gain} puntos · Azul ${sc.blue} – Rojo ${sc.red}`:"Ronda cerrada sin puntos"});
+  music("");
+  commit({scores:sc,showAll:true,phase:"between",msg:w?`🏆 ${NAME[w]} gana ${gain} puntos · Azul ${sc.blue} – Rojo ${sc.red}`:"Ronda cerrada sin puntos"});
+  if(w)jingle("round");
   await speak(w?`El equipo ${NAME[w]} gana la ronda y se lleva ${gain} puntos. Ahora tiene ${sc[w]} puntos. El equipo ${NAME[other(w)]} tiene ${sc[other(w)]}.`:"Ronda cerrada sin puntos.");
+  commit({phase:"roundEnd"});
 }
-function nextStep(){
-  if(S.phase==="lobby")return startRound(0);
+async function nextStep(){
+  if(S.phase==="lobby"){
+    commit({phase:"reading",mode:"duel",question:"",msg:"🎬 ¡Comienza la partida!"});
+    music("");await jingle("start");
+    return startRound(0);
+  }
   if(S.phase==="roundEnd"){
     if(S.round+1<S.maxRounds)return startRound(S.round+1);
     const{blue:b,red:r}=S.scores,w=b===r?null:b>r?"blue":"red";
-    sfx.win();commit({phase:"final",msg:w?`🏆 ¡Gana el equipo ${NAME[w]}! ${b} a ${r}`:`🤝 ¡Empate! ${b} a ${r}`});
-    speak(S.msg.replace(/🏆|🤝/,""));
+    music("");
+    commit({phase:"final",msg:w?`🏆 ¡Gana el equipo ${NAME[w]}! ${b} a ${r}`:`🤝 ¡Empate! ${b} a ${r}`});
+    await speak(S.msg.replace(/🏆|🤝/,""));
+    music("win");
   }
 }
 setInterval(()=>{ // temporizador del host
@@ -180,6 +215,9 @@ async function initHost(){
   $("#cfg").value=localStorage.getItem("fam:cfg")||(firebaseConfig?JSON.stringify(firebaseConfig):"");
   $("#json").value=JSON.stringify(SAMPLE,null,1);
   let cfgStr="";
+  document.querySelectorAll(".volctl").forEach(r=>r.oninput=()=>{setVol(+r.value);if(vol)lastVol=vol;syncVol()});
+  document.querySelectorAll(".volmute").forEach(b=>b.onclick=()=>{setVol(vol?0:lastVol);syncVol()});
+  syncVol();
   $("#connect").onclick=async()=>{
     try{
       G=JSON.parse($("#json").value);if(!G.rounds?.length)throw Error("El JSON no tiene rondas");
@@ -196,6 +234,7 @@ async function initHost(){
   $("#sndbtn").onclick=()=>{
     actx=actx||new AudioContext();actx.resume();tone(880,.2,"triangle");
     if(window.speechSynthesis){speechSynthesis.cancel();const u=new SpeechSynthesisUtterance("Sonido activado");u.lang="es-MX";speechSynthesis.speak(u)}
+    music("lobby");
     $("#snd").classList.add("hide");
   };
   $("#board").onclick=e=>{const t=e.target.closest(".tile");if(!t||S.phase==="lobby")return;const i=+t.dataset.i,r=S.revealed;
@@ -210,7 +249,7 @@ async function initHost(){
     $("#cp"+t).onclick=()=>navigator.clipboard.writeText(urlFor(T,cfgStr)).then(()=>{$("#status2").textContent="URL "+NAME[T]+" copiada ✔"});
     $("#op"+t).onclick=()=>window.open(urlFor(T,cfgStr),"_blank");}
   $("#voice").onclick=e=>{voiceOn=!voiceOn;e.target.textContent="🔊 Voz: "+(voiceOn?"ON":"OFF");if(!voiceOn)speechSynthesis?.cancel()};
-  $("#reset").onclick=()=>confirm("¿Reiniciar la partida?")&&(S=newState(),commit({}));
+  $("#reset").onclick=()=>confirm("¿Reiniciar la partida?")&&(music("lobby"),S=newState(),commit({}));
 }
 
 /* ================= CELULAR ================= */
